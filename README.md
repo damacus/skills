@@ -98,7 +98,6 @@ detected project and task require.
 
 - **[adaptive-model-routing](./skills/workflow/adaptive-model-routing/SKILL.md)**
 - **[gh-address-comments](./skills/workflow/gh-address-comments/SKILL.md)**
-- **[github-pr](./skills/workflow/github-pr/SKILL.md)**
 - **[grilling](./skills/workflow/grilling/SKILL.md)**
 - **[migrate](./skills/workflow/migrate/SKILL.md)**
 - **[openspec-apply-change](./skills/workflow/openspec-apply-change/SKILL.md)**
@@ -107,6 +106,8 @@ detected project and task require.
 - **[openspec-propose](./skills/workflow/openspec-propose/SKILL.md)**
 - **[openspec-sync-specs](./skills/workflow/openspec-sync-specs/SKILL.md)**
 - **[openspec-update-change](./skills/workflow/openspec-update-change/SKILL.md)**
+- **[pr](./skills/workflow/pr/SKILL.md)**
+  Writes PR bodies and publishes GitHub PRs. Replaces `github-pr`.
 - **[retro](./skills/workflow/retro/SKILL.md)**
 - **[screenshot-github](./skills/workflow/screenshot-github/SKILL.md)**
 - **[slice](./skills/workflow/slice/SKILL.md)**
