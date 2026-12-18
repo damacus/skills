@@ -89,6 +89,9 @@ template allows.
   after when available, such as a regression test failing on the base and
   passing on the branch. Keep routine lint output, test totals, and CI status
   in the task report. State any material gap in coverage.
+  For performance claims, use a small before-and-after table with matched
+  scenarios (e.g. cold cache, warm cache, fallback), and report request counts
+  separately from timings.
 - `## Manual verification` — Include this section when relevant behaviour
   requires an environment or capability unavailable in CI. Say why CI cannot
   exercise it, what was checked, and what was observed. Name the environment
