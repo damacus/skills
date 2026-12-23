@@ -20,6 +20,11 @@ Execute these phases in order. Read the referenced file before starting each pha
 
 ## Enforcement
 
+- **Use Swamp by default for cookbook PRs.** Assign one coordinator to run
+  [cookbook-ci](references/ci.md) for one PR or a batch, including retries.
+  Never start polling loops or GitHub CLI watchers in publication scripts.
+  If Swamp is unavailable, record the reason and use the event fallback.
+
 - **Read-only triage is allowed before Phase 0**: When the user asks to find, rank, or assess
   candidate cookbooks, inspect only. Do not modify cookbook files during triage.
 - **Classify before scoping**: For triage work, every cookbook must be classified as
@@ -396,6 +401,7 @@ as `feat!: migrate <cookbook> to custom resources`. Do not use `refactor:` for a
 migrations because release-please must create a major version bump.
 
 If the user confirms, invoke the `/pr` skill to create the PR.
+Hand the PR URL and reviewed head SHA to the [Swamp coordinator](references/ci.md).
 
 **Done when:** PR is opened with passing CI.
 
