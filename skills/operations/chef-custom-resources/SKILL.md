@@ -307,7 +307,9 @@ For matrix or long-running suites, use artifact-based monitoring instead of raw 
 
 ```fish
 set -l suite default
-set -l run_log /private/tmp/kitchen-$suite.log
+set -l run_dir (mktemp -d /private/tmp/kitchen.XXXXXXXX); or exit 1
+set -l run_log "$run_dir/kitchen.log"
+set -l run_status "$run_dir/kitchen.status"
 set -gx KITCHEN_LOCAL_YAML kitchen.dokken.yml
 
 set -l fail_signals
@@ -331,22 +333,28 @@ set -a success_signals 'Test Kitchen is finished'
 set -l fail_pattern (string join '|' $fail_signals)
 set -l success_pattern (string join '|' $success_signals)
 
-kitchen test $suite --destroy=always >$run_log 2>&1 &
+fish --no-config -c '
+    kitchen test "$argv[1]" --destroy=always
+    set -l kitchen_rc $status
+    printf "%s\n" "$kitchen_rc" > "$argv[2]"
+' -- "$suite" "$run_status" > "$run_log" 2>&1 &
 set -l kitchen_pid $last_pid
 
 while kill -0 $kitchen_pid 2>/dev/null
-    rg --text -n $fail_pattern $run_log | tail -n 20
-    rg --text -n $success_pattern $run_log | tail -n 20
+    rg --text -n $fail_pattern "$run_log" | tail -n 20
+    rg --text -n $success_pattern "$run_log" | tail -n 20
     sleep 60
 end
 wait $kitchen_pid
-set -l kitchen_rc $status
+set -l kitchen_rc (cat "$run_status" 2>/dev/null)
 ```
 
-Use the exit code as authoritative. If it fails, inspect the first failure marker plus nearby context
-from the run log and, when present, `.kitchen/logs/<instance>.log`. Do not grep broadly for
-`ERROR`, `failed`, or kernel noise; Chef templates, comments, and system logs often contain those
-strings without indicating a failed converge or verify.
+Require a recorded Kitchen exit code of 0, idempotent convergence and
+passing InSpec controls before proceeding. A missing, empty or invalid
+status file leaves the run unverified. On failure, inspect the first failure
+marker and surrounding lines, plus any Kitchen instance log under the
+cookbook's .kitchen/logs directory. Chef templates, comments and system logs
+can contain failure words during successful runs.
 
 **Done when:** At least one suite passes `kitchen test` with idempotent convergence and all InSpec controls green.
 

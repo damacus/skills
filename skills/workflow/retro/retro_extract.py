@@ -14,6 +14,7 @@ import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import UUID
 
 DEFAULT_SESSION_PROJECTS_DIR = Path.home() / (".cl" "aude") / "projects"
 SESSION_PROJECTS_DIR = Path(
@@ -30,61 +31,37 @@ def encode_project_path(project_path: str) -> str:
     return project_path.replace("/", "-")
 
 
-def find_project_dir(project_path: str) -> Path | None:
-    """Find the transcript project directory for a given workspace path."""
-    encoded = encode_project_path(os.path.abspath(project_path))
+def project_directories(project_path: str | None) -> list[Path]:
+    """Select transcript directories for the requested scope."""
+    if project_path is None:
+        if not SESSION_PROJECTS_DIR.is_dir():
+            return []
+        return [
+            path for path in SESSION_PROJECTS_DIR.iterdir()
+            if path.is_dir() and not path.is_symlink()
+        ]
+
+    encoded = encode_project_path(project_path)
     candidate = SESSION_PROJECTS_DIR / encoded
-    if candidate.is_dir():
-        return candidate
-
-    # Try partial match (worktrees, etc.)
-    for d in SESSION_PROJECTS_DIR.iterdir():
-        if d.is_dir() and encoded in d.name:
-            return d
-
-    return None
+    if candidate.is_dir() and not candidate.is_symlink():
+        return [candidate]
+    return []
 
 
-def find_all_project_dirs(
-    project_path: str,
-) -> list[Path]:
-    """Find all transcript project dirs matching a path."""
-    encoded = encode_project_path(
-        os.path.abspath(project_path)
-    )
-    dirs = []
-    if not SESSION_PROJECTS_DIR.is_dir():
-        return dirs
-    for d in SESSION_PROJECTS_DIR.iterdir():
-        if d.is_dir() and encoded in d.name:
-            dirs.append(d)
-    return dirs
-
-
-def list_sessions(project_path: str) -> list[dict]:
-    """List all sessions for a project, sorted by modification time (newest first)."""
+def list_sessions(project_dirs: list[Path], project_path: str | None) -> list[dict]:
+    """List sessions in the selected directories, newest first."""
     sessions = []
-    project_dirs = find_all_project_dirs(project_path)
-
-    if not project_dirs:
-        # Fall back to listing ALL projects
-        if SESSION_PROJECTS_DIR.is_dir():
-            project_dirs = [
-                d for d in SESSION_PROJECTS_DIR.iterdir() if d.is_dir()
-            ]
 
     for project_dir in project_dirs:
         for jsonl_file in project_dir.glob("*.jsonl"):
-            # Skip subagent files
-            if "subagents" in str(jsonl_file):
+            metadata = scoped_session_metadata(jsonl_file, project_path)
+            if metadata is None:
                 continue
 
             session_id = jsonl_file.stem
-            mtime = jsonl_file.stat().st_mtime
-            size = jsonl_file.stat().st_size
-
-            # Quick peek at first few lines for metadata
-            metadata = _peek_session_metadata(jsonl_file)
+            stats = jsonl_file.stat()
+            mtime = stats.st_mtime
+            size = stats.st_size
 
             sessions.append(
                 {
@@ -104,6 +81,22 @@ def list_sessions(project_path: str) -> list[dict]:
     return sessions
 
 
+def scoped_session_metadata(jsonl_file: Path, project_path: str | None) -> dict | None:
+    """Verify the transcript's recorded workspace before returning metadata."""
+    if jsonl_file.is_symlink() or not jsonl_file.is_file():
+        return None
+
+    metadata = _peek_session_metadata(jsonl_file)
+    if project_path is not None:
+        # Different workspace paths can encode to the same directory name.
+        cwd = metadata["cwd"]
+        if not isinstance(cwd, str) or not os.path.isabs(cwd):
+            return None
+        if os.path.normpath(cwd) != project_path:
+            return None
+    return metadata
+
+
 def _peek_session_metadata(jsonl_file: Path) -> dict:
     """Read first few lines to extract branch, version, cwd."""
     metadata = {"branch": "", "version": "", "cwd": "", "slug": ""}
@@ -115,6 +108,8 @@ def _peek_session_metadata(jsonl_file: Path) -> dict:
                 try:
                     record = json.loads(line)
                 except json.JSONDecodeError:
+                    continue
+                if not isinstance(record, dict):
                     continue
                 if record.get("gitBranch") and not metadata["branch"]:
                     metadata["branch"] = record["gitBranch"]
@@ -386,13 +381,13 @@ def main():
     parser.add_argument(
         "--last",
         type=int,
-        default=None,
+        choices=range(1, 6),
+        default=1,
         help="Analyze the N most recent sessions (default: 1, max: 5)",
     )
     parser.add_argument(
         "--session-id",
-        type=str,
-        default=None,
+        type=UUID,
         help="Analyze a specific session by UUID",
     )
     parser.add_argument(
@@ -408,38 +403,25 @@ def main():
 
     args = parser.parse_args()
 
+    project_path = None if args.all_projects else os.path.abspath(args.project_path)
+    project_dirs = project_directories(project_path)
+
     if args.list:
-        sessions = list_sessions(args.project_path)
-        print(format_session_list(sessions))
+        print(format_session_list(list_sessions(project_dirs, project_path)))
         return
 
     if args.session_id:
-        # Find the specific session across all projects
-        found = None
-        if SESSION_PROJECTS_DIR.is_dir():
-            for project_dir in SESSION_PROJECTS_DIR.iterdir():
-                if not project_dir.is_dir():
-                    continue
-                candidate = project_dir / f"{args.session_id}.jsonl"
-                if candidate.exists():
-                    found = str(candidate)
-                    break
+        for project_dir in project_dirs:
+            candidate = project_dir / f"{args.session_id}.jsonl"
+            if scoped_session_metadata(candidate, project_path) is not None:
+                print(format_session_summary(parse_session(str(candidate))))
+                return
 
-        if not found:
-            print(f"Session {args.session_id} not found.", file=sys.stderr)
-            sys.exit(1)
+        print(f"Session {args.session_id} not found in the selected scope.", file=sys.stderr)
+        sys.exit(1)
 
-        session = parse_session(found)
-        print(format_session_summary(session))
-        return
-
-    # Default: --last N
-    n = min(args.last or 1, 5)
-    sessions = list_sessions(args.project_path)
-
-    if not sessions and not args.all_projects:
-        # Try all projects
-        sessions = list_sessions("/nonexistent-to-trigger-fallback")
+    n = args.last
+    sessions = list_sessions(project_dirs, project_path)
 
     if not sessions:
         print("No sessions found.", file=sys.stderr)
