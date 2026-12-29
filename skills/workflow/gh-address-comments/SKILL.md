@@ -1,6 +1,9 @@
 ---
 name: gh-address-comments
-description: Address actionable GitHub pull request review feedback. Use when the user wants to inspect unresolved review threads, requested changes, or inline review comments on a PR, implement selected fixes, reply on every addressed thread, and resolve those threads in GitHub.
+description: >-
+  Address GitHub pull request review feedback. Use when the user wants to
+  inspect unresolved review threads or inline comments, implement selected
+  fixes, or post replies and resolve threads when authorised.
 ---
 
 # GitHub PR Comment Handler
@@ -30,7 +33,7 @@ Run all `gh` commands with elevated network access. If CLI auth is required, che
 - Separate actionable change requests from informational comments, approvals, already-resolved threads, outdated duplicates, and general PR conversation.
 - Present numbered actionable threads with a one-line summary when the scope is not already explicit.
 - If the user asks to fix everything, interpret that as all unresolved actionable threads and call out anything ambiguous.
-- Treat one thread as one issue: post one consolidated reply per addressed thread, even when that thread contains several individual comments.
+- Prepare one reply per addressed thread, covering all its comments.
 
 ### 4. Implement and verify the selected fixes
 
@@ -39,12 +42,19 @@ Run all `gh` commands with elevated network access. If CLI auth is required, che
 - Run the repository's relevant tests and checks after the changes.
 - Do not reply to or resolve a thread until the corresponding fix or explanation is complete and the verification result is known.
 
-### 5. Reply to and resolve every addressed thread
+### 5. Verify publication and carry out authorised thread actions
 
-For each addressed thread, process the exact saved thread ID in this order:
+For each addressed thread, process the exact saved thread ID in this order.
+Confirm which GitHub writes the user authorised. A request to fix feedback
+locally permits preparing replies and reporting what remains open.
 
-1. Draft a concise reply stating what was changed or clarified and naming the relevant tests or checks. Mention the commit or PR head when useful.
-2. Post the reply to that exact review thread with `addPullRequestReviewThreadReply`:
+1. Draft a concise reply naming the change or clarification and the relevant
+   checks. For a code fix, read the current PR head SHA and verify that its
+   published diff contains the tested correction. If the PR head differs from
+   the tested revision, verify the correction and relevant checks at that head.
+   When publication is pending, keep the draft reply and leave the thread open.
+2. When authorised, post the reply on that exact review thread using
+   `addPullRequestReviewThreadReply`:
 
    ```fish
    set reply 'Addressed: <what changed>. Verified with <tests or checks>.'
@@ -52,7 +62,10 @@ For each addressed thread, process the exact saved thread ID in this order:
    ```
 
 3. Confirm that the mutation returned a created comment ID. If it did not, stop for that thread and leave it unresolved.
-4. Only after the reply succeeds, resolve the same thread with `resolveReviewThread`:
+4. Once the reply succeeds, confirm resolution is authorised. For a code fix,
+   refresh the PR head and repeat the publication check if it changed. If the
+   correction is still present and verified, resolve the same thread using
+   `resolveReviewThread`:
 
    ```fish
    gh api graphql -f query='mutation($threadId: ID!) { resolveReviewThread(input: { threadId: $threadId }) { thread { id isResolved } } }' -F threadId="$thread_id"
@@ -71,11 +84,14 @@ Report, per selected thread:
 - the verification performed; and
 - whether the exact thread is resolved.
 
-List any ambiguous, informational, outdated, or intentionally skipped threads separately. A thread is complete only when its reply was created and its `isResolved` state was verified as `true`.
+List ambiguous, informational, outdated, and skipped threads separately.
+Identify which fixes are local. For requested resolution, verify the posted
+reply and the resolved state.
 
 ## Write Safety
 
-- When the user authorizes addressing or fixing review threads, replying to each addressed thread and resolving it afterward is part of this workflow. Honor an explicit request to draft only, avoid GitHub writes, or leave threads open.
+- Confirm the user authorised each write before publishing commits,
+  posting replies or resolving threads.
 - If review comments conflict with each other or would cause a behavioral regression, surface the tradeoff before making changes.
 - If a comment is ambiguous, ask for clarification or draft a proposed response instead of guessing or resolving it.
 - Do not treat flat PR comments from the connector as a complete representation of GitHub review-thread state.

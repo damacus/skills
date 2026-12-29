@@ -24,8 +24,9 @@ Arguments: `$ARGUMENTS`
 Parse the arguments:
 
 - **No arguments / `last`** → Analyze the most recent session for the current project
-- **`last N`** (where N is 2-5) → Analyze the N most recent sessions. Cap at 5, never analyze all.
-- **A UUID** → Analyze that specific session
+- **`last N`** (where N is 1–5) → Analyze that many sessions in the current project.
+  Reject values outside this range.
+- **A UUID** → Analyze that session in the current project
 - **`skill <name>`** → Jump straight to improving a specific skill (skip to Phase 3 with that focus)
 
 ## Focused communication retro
@@ -51,6 +52,13 @@ Choose the appropriate method based on the environment you are running in. Treat
 #### Environment with transcript or log access
 
 If session transcripts or logs are available, use them to gather structured evidence about what happened.
+
+Use the exact project path when reading stored transcripts. A worktree has
+its own path. The helper checks the working directory recorded near the start
+of each transcript and skips it if that directory is missing or differs from
+the requested path. If nothing matches, ask for the path or session evidence.
+Use the helper's explicit cross-project option only when the user requests
+that scope. This applies to session lists, recent sessions and UUID lookups.
 
 Useful outputs include:
 

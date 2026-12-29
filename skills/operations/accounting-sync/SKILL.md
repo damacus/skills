@@ -83,9 +83,17 @@ The auth preflight is step zero because partial runs create noise: mailbox-only 
 
 ### 7. Link Back to FreeAgent
 - For an already explained transaction with no attachment, attach the verified PDF to the existing explanation.
-- Prefer the review helper over delete/re-create when available:
+- Use the review helper to attach directly:
   - `freeagent-cli --json bank review attach-receipt --explanation EXPLANATION_URL --file PDF_PATH --approve`
-- Only use delete/re-create when the helper is unavailable or the existing explanation cannot accept an attachment.
+- If the helper is unavailable or attachment fails, check the existing
+  explanation's attachment state before reporting the outcome. If the verified
+  receipt is missing or its attachment cannot be confirmed, stop work on that
+  item, preserve the explanation and report any existing Paperless document ID.
+- Deleting or recreating an explanation requires a separate, explicitly
+  authorised recovery plan. Before any deletion, preserve the full original
+  explanation and its accounting fields and attachments, establish that they
+  can be restored, and agree how to recover if recreation fails. Verify the
+  restored accounting treatment and attachment before reporting recovery.
 - Never attach if amount, date, and vendor do not all match.
 - Never attach terms and conditions PDFs.
 
